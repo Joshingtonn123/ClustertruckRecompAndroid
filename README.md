@@ -67,8 +67,4 @@ We still need non-sensitive metadata from the actual Switch build:
 - Replace the title-specific boot/runtime, memory, filesystem, audio/input and save assumptions.
 - Only after the native app builds and the game runtime is adapted can we test an actual boot on Android.
 
-## Branch policy
-
-All Clustertruck experiments stay on `clustertruck-dev`. The upstream-derived `main` branch is intentionally untouched.
-
 The experimental Clustertruck APK and dump-probe APK are temporary GitHub Actions artifacts. Open the [Clustertruck workflow runs](https://github.com/Joshingtonn123/ClustertruckRecompAndroid/actions/workflows/clustertruck-probe.yml?query=branch%3Aclustertruck-dev) to access recent builds. The dump-probe APK only inspects extracted files; it is **not** a recompilation runtime. The experimental Clustertruck APK is also **not playable yet**: the game-specific startup, Switch services, runtime integration and rendering remain incomplete.
