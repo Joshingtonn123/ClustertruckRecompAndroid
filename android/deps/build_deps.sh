@@ -98,3 +98,22 @@ fi
 
 echo "deps: $P"
 ls "$P/lib"
+
+
+# The built-in Clustertruck NSP/XCI importer (Peanuts Native libnximport).
+# Pin to an upstream commit rather than tracking a moving branch; the source and its MIT license stay in ignored deps/out.
+NXIMPORT_COMMIT=663e598b3c9381410eae6ba66be1afe7dbf587ce
+NXIMPORT_REPO=$P/peanuts-native
+if [ ! -d "$NXIMPORT_REPO/.git" ]; then
+    mkdir -p "$NXIMPORT_REPO"
+    git -C "$NXIMPORT_REPO" init
+    git -C "$NXIMPORT_REPO" remote add origin https://github.com/igawa6/peanuts-native.git
+    git -C "$NXIMPORT_REPO" sparse-checkout init --cone
+    git -C "$NXIMPORT_REPO" sparse-checkout set dm/peanuts/import dm/third_party/zstd
+fi
+git -C "$NXIMPORT_REPO" fetch --depth=1 origin "$NXIMPORT_COMMIT"
+git -C "$NXIMPORT_REPO" checkout --detach FETCH_HEAD
+test -f "$NXIMPORT_REPO/LICENSE"
+test -f "$NXIMPORT_REPO/dm/peanuts/import/nximport.h"
+test -f "$NXIMPORT_REPO/dm/third_party/zstd/zstddeclib.c"
+echo "built-in NSP/XCI importer: Peanuts Native $NXIMPORT_COMMIT (MIT)"

@@ -93,7 +93,8 @@ val prepareClustertruck by tasks.registering {
     val smaa = repo.resolve("third_party/smaa/SMAA.hlsl")
     val font = repo.resolve("third_party/fonts/Baloo2/Baloo2-SemiBold.ttf")
     val libs = listOf("libSDL3.so", "libshaderc_shared.so", "libavcodec.so", "libavformat.so", "libavutil.so", "libswscale.so")
-    inputs.files(smaa, font, project.file("build.gradle.kts"))
+    val importerLicense = deps.resolve("peanuts-native/LICENSE")
+    inputs.files(smaa, font, importerLicense, project.file("build.gradle.kts"))
     inputs.files(libs.map { deps.resolve("lib/$it") }.filter { it.exists() })
     inputs.dir(deps.resolve("gen"))  // (the game code's builder, required for Recompiled mode)
     outputs.upToDateWhen { false }  // revalidate and package every pinned generator dependency build
@@ -114,6 +115,8 @@ val prepareClustertruck by tasks.registering {
             if (deps.resolve("lib/$lib").exists()) deps.resolve("lib/$lib").copyTo(out.resolve("jniLibs/arm64-v8a/$lib"), overwrite = true)
         font.copyTo(out.resolve("assets/res/Baloo2-SemiBold.ttf"), overwrite = true)
         deps.resolve("fonts/DejaVuSans.ttf").copyTo(out.resolve("assets/res/DejaVuSans.ttf"), overwrite = true)
+        if (!importerLicense.isFile) throw GradleException("Peanuts Native importer license is missing; run android/deps/build_deps.sh first.")
+        importerLicense.copyTo(out.resolve("assets/licenses/Peanuts-Native-LICENSE.txt"), overwrite = true)
         // the game code's builder (docs/ANDROID-PORT.md, Fase 6; android/deps/build_gen_deps.sh): its programs and
         // libraries as native libraries (Android runs binaries only from nativeLibraryDir), the rest as assets/gen
         // (runtime/gamebuild.c; unpacked by LASRecompActivity)

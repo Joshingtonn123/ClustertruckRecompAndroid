@@ -32,3 +32,14 @@ The source project is licensed under the MIT License:
 > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+## Peanuts Native Switch package importer
+
+Clustertruck Recomp builds the NSP/XCI package importer (libnximport) from the pinned upstream source at
+[igawa6/peanuts-native](https://github.com/igawa6/peanuts-native), commit \`663e598b3c9381410eae6ba66be1afe7dbf587ce\`.
+The dependency is fetched into the ignored \`android/deps/out/peanuts-native/\` directory during the Android dependency build;
+its source is not copied into this repository. The small Clustertruck JNI bridge is maintained in this repository.
+
+Copyright (c) 2026 seedds, Swap2-Native contributors, and EddizEge. The importer is licensed under the MIT License.
+The full upstream license text is also included in the APK at \`assets/licenses/Peanuts-Native-LICENSE.txt\`.

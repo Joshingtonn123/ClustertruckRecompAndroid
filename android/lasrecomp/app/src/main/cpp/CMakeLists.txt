@@ -14,6 +14,13 @@ if(NOT LAS_GEN_DIR)
     message(FATAL_ERROR "LAS_GEN_DIR (the Clustertruck Gradle build's generated files: smaa_hlsl.inc) is not set")
 endif()
 
+# The built-in NSP/XCI importer is fetched at a pinned MIT-licensed upstream commit by android/deps/build_deps.sh.
+set(NXIMPORT_ROOT ${DEPS}/peanuts-native/dm/peanuts/import)
+if(NOT EXISTS ${NXIMPORT_ROOT}/CMakeLists.txt)
+    message(FATAL_ERROR "built-in NSP/XCI importer source is missing; run android/deps/build_deps.sh first")
+endif()
+add_subdirectory(${NXIMPORT_ROOT} ${CMAKE_BINARY_DIR}/nximport)
+
 include(${R}/android/gamelib_id.cmake)  # (GAMELIB_ID: the same as lasgame.so's, android/gamelib)
 message(STATUS "GAMELIB_ID ${GAMELIB_ID}")
 
@@ -95,5 +102,12 @@ endif()
 target_compile_options(main PRIVATE -O2 -g -fno-strict-aliasing -Wall -Wno-unused-function -Wno-format  # (as on Linux: %llx for uint64_t)
     $<$<COMPILE_LANGUAGE:CXX>:-std=c++17>)
 target_link_libraries(main PRIVATE SDL3 shaderc_shared adrenotools android log dl m)
+
+# Java loads this JNI bridge when the player selects an XCI or NSP. libnximport is its pinned package parser.
+add_library(clustertruck_import SHARED ${CMAKE_CURRENT_SOURCE_DIR}/clustertruck_import_jni.c)
+target_include_directories(clustertruck_import PRIVATE ${NXIMPORT_ROOT})
+target_link_libraries(clustertruck_import PRIVATE nximport log)
+target_link_options(clustertruck_import PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
+add_dependencies(main clustertruck_import)
 # (runtime/hle.h, ipc.h, main.c: tables in named sections found through __start_ / __stop_ symbols)
 target_link_options(main PRIVATE -Wl,-z,nostart-stop-gc)

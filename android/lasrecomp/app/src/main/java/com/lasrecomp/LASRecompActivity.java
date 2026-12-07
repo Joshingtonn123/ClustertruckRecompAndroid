@@ -31,6 +31,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.ParcelFileDescriptor;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
@@ -105,11 +106,10 @@ public class LASRecompActivity extends SDLActivity {
     private static final int REQ_GAME = 0x4c41, REQ_DRIVER = 0x4c42;
     private static final int REQ_SAVE_FOLDER = 0x4c43, REQ_SAVE_ZIP = 0x4c44, REQ_SAVE_EXPORT = 0x4c45, REQ_MOD = 0x4c46;
     private static final int REQ_LOG = 0x4c47, REQ_DRIVER_RECOVER = 0x4c48, REQ_FONTS = 0x4c49;
+    private static final int REQ_PROD_KEYS = 0x4c4a, REQ_SWITCH_PACKAGES = 0x4c4b;
     private File saveTarget;
     private boolean exportPrevious;
-    private static final String PREF_PENDING_PACKAGE_IMPORT = "pendingPackageImport";
-    private static final String PREF_PENDING_PACKAGE_IMPORT_IN_PLACE = "pendingPackageImportInPlace";
-    private static final String NXDUMP_URL = "https://github.com/alialani04/nxdump";
+    private String pendingPackageFormat;
     private static LASRecompActivity self;
 
     @Override
@@ -186,7 +186,6 @@ public class LASRecompActivity extends SDLActivity {
         super.onResume();
         stats.post(report);
         PlayService.start(this);  // (keeps the game alive at the home screen: PlayService.java)
-        continuePendingPackageImport();
     }
 
     @Override
@@ -291,8 +290,8 @@ public class LASRecompActivity extends SDLActivity {
                 .setNegativeButton("Cancel", null)
                 .create();
 
-            a.addGameSourceButton(content, dialog, "XCI package", () -> a.showNxDumpInstructions("XCI", useInPlace));
-            a.addGameSourceButton(content, dialog, "NSP package", () -> a.showNxDumpInstructions("NSP", useInPlace));
+            a.addGameSourceButton(content, dialog, "XCI package", () -> a.pickSwitchPackage("XCI"));
+            a.addGameSourceButton(content, dialog, "NSP package", () -> a.pickSwitchPackage("NSP"));
             a.addGameSourceButton(content, dialog, "Extracted folder", () -> {
                 if (useInPlace) a.pickGameFolderInPlace();
                 else a.pickGameFolder();
@@ -316,75 +315,260 @@ public class LASRecompActivity extends SDLActivity {
         parent.addView(button, params);
     }
 
-    private void showNxDumpInstructions(String format, boolean useInPlace) {
-        new AlertDialog.Builder(this)
-            .setTitle("Import " + format)
-            .setMessage(
-                "NxDump handles " + format + " extraction. In NxDump, add the folder containing your own dump, " +
-                "select Clustertruck, choose BOTH ExeFS and RomFS, and extract. Enable Merge update when an update " +
-                "is detected. Keep your keys inside NxDump; never share them.\n\n" +
-                "When extraction finishes, return here and choose the game-specific output folder NxDump created. " +
-                "That folder must contain both exefs/ and romfs/; do not choose the overall output folder or exefs/ alone. " +
-                "Both are needed for a complete game-file import.\n\n" +
-                "This is still an experimental development build: the app can import the files and build executable " +
-                "code, but does NOT boot or play Clustertruck yet."
-            )
-            .setPositiveButton("Open NxDump", (dialog, which) -> openNxDump(format, useInPlace))
-            .setNegativeButton("Cancel", null)
-            .show();
+    // Built-in NSP/XCI import. The user supplies prod.keys once; the package importer runs in this app.
+    private void pickSwitchPackage(String format) {
+        pendingPackageFormat = format;
+        File keys = new File(new File(getFilesDir(), "keys"), "prod.keys");
+        if (!keys.isFile()) {
+            pickProdKeys();
+            return;
+        }
+        new Thread(() -> {
+            int rc;
+            String error = "";
+            try {
+                rc = SwitchPackageImporter.loadKeys(keys.getAbsolutePath());
+                if (rc != 0) error = SwitchPackageImporter.lastError();
+            } catch (Throwable t) {
+                rc = -1;
+                error = t.getMessage() != null ? t.getMessage() : t.toString();
+            }
+            final int result = rc;
+            final String reason = error;
+            runOnUiThread(() -> {
+                if (result == 0) launchSwitchPackagePicker();
+                else new AlertDialog.Builder(this)
+                    .setTitle("Could not load prod.keys")
+                    .setMessage((reason.isEmpty() ? "The selected keys file could not be loaded." : reason) +
+                            "\n\nChoose your own compatible prod.keys file and try again.")
+                    .setPositiveButton("Choose prod.keys", (d, w) -> pickProdKeys())
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            });
+        }, "switch-keys").start();
     }
 
-    private void openNxDump(String format, boolean useInPlace) {
-        Intent launch = new Intent(Intent.ACTION_MAIN);
-        launch.addCategory(Intent.CATEGORY_LAUNCHER);
-        launch.setClassName("com.nxdump", "com.nxdump.MainActivity");
+    private void pickProdKeys() {
         try {
-            getSharedPreferences("clustertruck", MODE_PRIVATE).edit()
-                .putString(PREF_PENDING_PACKAGE_IMPORT, format)
-                .putBoolean(PREF_PENDING_PACKAGE_IMPORT_IN_PLACE, useInPlace)
-                .apply();
-            startActivity(launch);
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_PROD_KEYS);
         } catch (Exception e) {
-            getSharedPreferences("clustertruck", MODE_PRIVATE).edit()
-                .remove(PREF_PENDING_PACKAGE_IMPORT)
-                .remove(PREF_PENDING_PACKAGE_IMPORT_IN_PLACE)
-                .apply();
-            new AlertDialog.Builder(this)
-                .setTitle("NxDump not found")
-                .setMessage("Install your NxDump 1.0.1 build, then try again. You can open the NxDump project page.")
-                .setPositiveButton("Open NxDump project", (d, w) ->
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(NXDUMP_URL))))
-                .setNegativeButton("Cancel", null)
-                .show();
+            nativeImportFailure("Could not open the prod.keys file picker: " + e.getMessage());
         }
     }
 
-    private void continuePendingPackageImport() {
-        android.content.SharedPreferences prefs = getSharedPreferences("clustertruck", MODE_PRIVATE);
-        String format = prefs.getString(PREF_PENDING_PACKAGE_IMPORT, null);
-        if (format == null) return;
-        boolean useInPlace = prefs.getBoolean(PREF_PENDING_PACKAGE_IMPORT_IN_PLACE, false);
-        prefs.edit()
-            .remove(PREF_PENDING_PACKAGE_IMPORT)
-            .remove(PREF_PENDING_PACKAGE_IMPORT_IN_PLACE)
-            .apply();
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            new AlertDialog.Builder(this)
-                .setTitle("Continue " + format + " import?")
-                .setMessage(
-                    "After NxDump finishes, select the game-specific output folder it created, containing BOTH " +
-                    "exefs/ and romfs/. Do not select the overall output folder or exefs/ alone. Keep Merge update " +
-                    "enabled in NxDump when an update is detected. Clustertruck needs both executable files and game " +
-                    "assets for a complete import. This experimental runtime still has no verified game boot."
-                )
-                .setPositiveButton("Choose extracted folder", (d, w) -> {
-                    if (useInPlace) pickGameFolderInPlace();
-                    else pickGameFolder();
-                })
-                .setNegativeButton("Not now", null)
-                .show();
-        }, 350);
+    private void launchSwitchPackagePicker() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(intent, REQ_SWITCH_PACKAGES);
+        } catch (Exception e) {
+            nativeImportFailure("Could not open the NSP/XCI file picker: " + e.getMessage());
+        }
+    }
+
+    private void copyProdKeys(Uri uri) throws IOException {
+        File directory = new File(getFilesDir(), "keys");
+        if (!directory.isDirectory() && !directory.mkdirs())
+            throw new IOException("Could not create private key storage.");
+        File temporary = new File(directory, "prod.keys.tmp");
+        File destination = new File(directory, "prod.keys");
+        long copied = 0;
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(temporary)) {
+            if (in == null) throw new IOException("Could not open the selected keys file.");
+            byte[] buffer = new byte[16 * 1024];
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                copied += n;
+                if (copied > (16L << 20)) throw new IOException("The selected prod.keys file is unexpectedly large.");
+                out.write(buffer, 0, n);
+            }
+        } catch (IOException e) {
+            temporary.delete();
+            throw e;
+        }
+        if (copied == 0) {
+            temporary.delete();
+            throw new IOException("The selected prod.keys file is empty.");
+        }
+        if (destination.exists() && !destination.delete()) {
+            temporary.delete();
+            throw new IOException("Could not replace the previous private keys file.");
+        }
+        if (!temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new IOException("Could not save prod.keys in the app's private storage.");
+        }
+    }
+
+    private List<Uri> packageUris(Intent data) {
+        List<Uri> result = new ArrayList<>();
+        if (data == null) return result;
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                Uri uri = data.getClipData().getItemAt(i).getUri();
+                if (uri != null && !result.contains(uri)) result.add(uri);
+            }
+        }
+        if (data.getData() != null && !result.contains(data.getData())) result.add(data.getData());
+        return result;
+    }
+
+    private String documentName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not read selected package name", e);
+        }
+        return uri.getLastPathSegment() != null ? uri.getLastPathSegment() : "Switch package";
+    }
+
+    private void importSwitchPackages(List<Uri> uris) {
+        List<ParcelFileDescriptor> descriptors = new ArrayList<>();
+        File staging = null;
+        try {
+            nativeImportChecking();
+            File keys = new File(new File(getFilesDir(), "keys"), "prod.keys");
+            if (!keys.isFile()) throw new IOException("Select your own prod.keys file before importing an NSP/XCI.");
+            int keyResult = SwitchPackageImporter.loadKeys(keys.getAbsolutePath());
+            if (keyResult != 0) throw new IOException(SwitchPackageImporter.lastError());
+
+            String[] paths = new String[uris.size()];
+            List<String> names = new ArrayList<>();
+            for (int i = 0; i < uris.size(); i++) {
+                Uri uri = uris.get(i);
+                String name = documentName(uri);
+                String lower = name.toLowerCase(java.util.Locale.ROOT);
+                if (!lower.endsWith(".nsp") && !lower.endsWith(".xci"))
+                    throw new IOException(name + " is not an .nsp or .xci file. Select the base dump and any update NSP files.");
+                ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r");
+                if (descriptor == null) throw new IOException("Could not open " + name + ".");
+                descriptors.add(descriptor);
+                paths[i] = "/proc/self/fd/" + descriptor.getFd();
+                names.add(name);
+            }
+
+            long estimate = SwitchPackageImporter.estimateBytes(paths);
+            if (estimate <= 0) throw new IOException(SwitchPackageImporter.lastError());
+            long required;
+            try {
+                required = Math.addExact(Math.multiplyExact(estimate, 2L), 512L << 20);
+            } catch (ArithmeticException e) {
+                throw new IOException("The selected game files are too large to estimate safely.");
+            }
+            File dataRoot = getExternalFilesDir(null);
+            if (dataRoot == null) throw new IOException("App storage is unavailable. Check phone storage and retry.");
+            long available = dataRoot.getUsableSpace();
+            if (available < required)
+                throw new IOException(ImportStorage.spaceMessage(required, available));
+
+            staging = new File(dataRoot, ".clustertruck-package-import");
+            deleteTree(staging);
+            if (!staging.mkdirs()) throw new IOException("Could not create the temporary import folder.");
+
+            final long estimateForProgress = estimate;
+            int importResult;
+            try {
+                importResult = SwitchPackageImporter.importPackages(paths, staging.getAbsolutePath(),
+                    (step, done, totalBytes) -> {
+                        if (totalBytes > 0) nativeImportProgress(done, totalBytes);
+                    });
+            } catch (Throwable t) {
+                throw new IOException(t.getMessage() != null ? t.getMessage() : "The built-in NSP/XCI importer could not start.", t);
+            }
+            if (importResult != 0) throw new IOException(SwitchPackageImporter.lastError());
+
+            File stagedExe = new File(staging, "exefs");
+            File stagedRomfs = new File(staging, "romfs");
+            File main = new File(stagedExe, "main");
+            File sdk = new File(stagedExe, "sdk");
+            if (!main.isFile() || !sdk.isFile() || !stagedRomfs.isDirectory())
+                throw new IOException("The selected package did not produce Clustertruck's expected exefs/main, exefs/sdk and romfs files.");
+
+            byte[] header = new byte[0x60];
+            try (InputStream in = new FileInputStream(main)) {
+                int got = 0;
+                while (got < header.length) {
+                    int n = in.read(header, got, header.length - got);
+                    if (n < 0) break;
+                    got += n;
+                }
+                if (got < header.length) throw new IOException("The extracted main module is too short to contain a valid NSO header.");
+            }
+            boolean compileOnly = !nativeBuildIdOk(header);
+
+            File games = new File(dataRoot, "extracted");
+            nativeImportBegin(names.get(0));
+            copyLocalTree(stagedExe, new File(games, "exefs"));
+
+            List<File> localFiles = new ArrayList<>();
+            List<String> relativePaths = new ArrayList<>();
+            List<Long> sizes = new ArrayList<>();
+            listLocalRomfs(stagedRomfs, "", localFiles, relativePaths, sizes);
+            if (localFiles.isEmpty()) throw new IOException("The package's RomFS is empty or could not be read.");
+
+            localRomfsFiles = localFiles.toArray(new File[0]);
+            long[] fileSizes = new long[sizes.size()];
+            for (int i = 0; i < fileSizes.length; i++) fileSizes[i] = sizes.get(i);
+            String romfsError;
+            try {
+                romfsError = nativeBuildRomfs(relativePaths.toArray(new String[0]), fileSizes);
+            } finally {
+                localRomfsFiles = null;
+            }
+            if (romfsError != null) throw new IOException(romfsError);
+
+            nativeImportProgress(estimateForProgress, estimateForProgress);
+            nativeImportDone(compileOnly ? 6 : 0);
+        } catch (Throwable e) {
+            Log.e(TAG, "built-in NSP/XCI import failed", e);
+            String message = e.getMessage() != null ? e.getMessage() :
+                    "Could not import the selected NSP/XCI files. Check the dump and prod.keys, then retry.";
+            nativeImportFailure(message);
+        } finally {
+            for (ParcelFileDescriptor descriptor : descriptors) {
+                try { descriptor.close(); } catch (IOException ignored) {}
+            }
+            if (staging != null) deleteTree(staging);
+        }
+    }
+
+    private void copyLocalTree(File source, File destination) throws IOException {
+        if (!source.isDirectory()) throw new IOException("Missing extracted folder: " + source.getName());
+        if (!destination.isDirectory() && !destination.mkdirs())
+            throw new IOException("Could not create " + destination.getName() + ".");
+        File[] children = source.listFiles();
+        if (children == null) throw new IOException("Could not list " + source.getName() + ".");
+        Arrays.sort(children, (a, b) -> a.getName().compareTo(b.getName()));
+        for (File child : children) {
+            File target = new File(destination, child.getName());
+            if (child.isDirectory()) copyLocalTree(child, target);
+            else if (child.isFile()) {
+                try (InputStream in = new FileInputStream(child)) { copy(in, target); }
+            }
+        }
+    }
+
+    private void listLocalRomfs(File directory, String prefix, List<File> files,
+                                List<String> paths, List<Long> sizes) throws IOException {
+        File[] children = directory.listFiles();
+        if (children == null) throw new IOException("Could not read the extracted RomFS folder.");
+        Arrays.sort(children, (a, b) -> a.getName().compareTo(b.getName()));
+        for (File child : children) {
+            String relative = prefix + child.getName();
+            if (child.isDirectory()) {
+                listLocalRomfs(child, relative + "/", files, paths, sizes);
+            } else if (child.isFile()) {
+                files.add(child);
+                paths.add(relative);
+                sizes.add(child.length());
+            }
+        }
     }
 
     public static void pickGameFolder() {
@@ -755,6 +939,34 @@ public class LASRecompActivity extends SDLActivity {
             else new Thread(() -> transferSaveFiles(uri, req, target, previous), "save-transfer").start();
             return;
         }
+        if (req == REQ_PROD_KEYS) {
+            Uri uri = result == Activity.RESULT_OK && data != null ? data.getData() : null;
+            if (uri == null) {
+                nativeImportDone(1);
+            } else new Thread(() -> {
+                try {
+                    copyProdKeys(uri);
+                    int rc = SwitchPackageImporter.loadKeys(new File(new File(getFilesDir(), "keys"), "prod.keys").getAbsolutePath());
+                    if (rc != 0) throw new IOException(SwitchPackageImporter.lastError());
+                    runOnUiThread(this::launchSwitchPackagePicker);
+                } catch (Throwable e) {
+                    Log.e(TAG, "prod.keys import failed", e);
+                    runOnUiThread(() -> new AlertDialog.Builder(this)
+                        .setTitle("Could not import prod.keys")
+                        .setMessage(e.getMessage() != null ? e.getMessage() : "Choose a valid prod.keys file and retry.")
+                        .setPositiveButton("Choose prod.keys", (d, w) -> pickProdKeys())
+                        .setNegativeButton("Cancel", null)
+                        .show());
+                }
+            }, "copy-switch-keys").start();
+            return;
+        }
+        if (req == REQ_SWITCH_PACKAGES) {
+            List<Uri> selected = result == Activity.RESULT_OK ? packageUris(data) : new ArrayList<>();
+            if (selected.isEmpty()) nativeImportDone(1);
+            else new Thread(() -> importSwitchPackages(selected), "switch-package-import").start();
+            return;
+        }
         if (req == REQ_GAME) {
             Uri tree = result == Activity.RESULT_OK && data != null ? data.getData() : null;
             if (tree == null) nativeImportDone(1);
@@ -879,6 +1091,7 @@ public class LASRecompActivity extends SDLActivity {
 
     // romfs/'s files (relative paths): nativeBuildRomfs builds romfs.bin straight from them, no copy of the folder
     private Uri romfsTree;
+    private File[] localRomfsFiles;
     private final List<Doc> romfsFiles = new ArrayList<>();
     private final List<String> romfsPaths = new ArrayList<>();
 
@@ -899,7 +1112,12 @@ public class LASRecompActivity extends SDLActivity {
     // (called by nativeBuildRomfs) file i's data as a descriptor the native side reads and closes
     @SuppressWarnings("unused")
     private int openRomfsFile(int i) throws IOException {
-        android.os.ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(
+        if (localRomfsFiles != null) {
+            if (i < 0 || i >= localRomfsFiles.length) throw new IOException("Invalid local RomFS file index.");
+            ParcelFileDescriptor pfd = ParcelFileDescriptor.open(localRomfsFiles[i], ParcelFileDescriptor.MODE_READ_ONLY);
+            return pfd.detachFd();
+        }
+        ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(
                 DocumentsContract.buildDocumentUriUsingTree(romfsTree, romfsFiles.get(i).id), "r");
         if (pfd == null) throw new IOException("Could not open " + romfsPaths.get(i));
         return pfd.detachFd();
