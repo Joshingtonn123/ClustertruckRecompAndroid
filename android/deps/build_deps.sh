@@ -109,7 +109,7 @@ if [ ! -d "$NXIMPORT_REPO/.git" ]; then
     git -C "$NXIMPORT_REPO" init
     git -C "$NXIMPORT_REPO" remote add origin https://github.com/igawa6/peanuts-native.git
     git -C "$NXIMPORT_REPO" sparse-checkout init --cone
-    git -C "$NXIMPORT_REPO" sparse-checkout set dm/peanuts/import dm/third_party/zstd
+    git -C "$NXIMPORT_REPO" sparse-checkout set dm/peanuts/import dm/peanuts/third_party/stb dm/third_party/zstd
 fi
 git -C "$NXIMPORT_REPO" fetch --depth=1 origin "$NXIMPORT_COMMIT"
 git -C "$NXIMPORT_REPO" checkout --detach FETCH_HEAD
