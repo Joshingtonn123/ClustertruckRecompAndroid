@@ -273,8 +273,8 @@ public class LASRecompActivity extends SDLActivity {
 
 
     /**
-     * Source chooser for Android. XCI/NSP extraction is delegated to NxDump; this app imports
-     * the resulting ExeFS folder. The extracted-folder route remains fully local.
+     * Source chooser for Android. XCI/NSP extraction runs inside this app through
+     * SwitchPackageImporter and the player's own prod.keys. The extracted-folder route remains a fallback.
      */
     public static void chooseGameSource(boolean useInPlace) {
         LASRecompActivity a = self;
@@ -365,6 +365,9 @@ public class LASRecompActivity extends SDLActivity {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
             intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            intent.putExtra(Intent.EXTRA_TITLE, "Select " +
+                (pendingPackageFormat == null ? "Switch" : pendingPackageFormat) +
+                " dump and any update NSP files");
             startActivityForResult(intent, REQ_SWITCH_PACKAGES);
         } catch (Exception e) {
             nativeImportFailure("Could not open the NSP/XCI file picker: " + e.getMessage());

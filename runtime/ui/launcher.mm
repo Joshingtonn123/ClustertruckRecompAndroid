@@ -2406,8 +2406,8 @@ extern "C" void launcher_run(const char *root) {
                     dl->AddLine(ImVec2(x, cy), ImVec2(x + u * 0.35f, cy + u * 0.35f), g, fs * 0.11f);
                     dl->AddLine(ImVec2(x + u * 0.35f, cy + u * 0.35f), ImVec2(x + u, cy - u * 0.4f), g, fs * 0.11f);
                 };
-                std::string src_d = tr("Choose your own Clustertruck Nintendo Switch dump: a folder containing exefs/ and, if available, romfs/. "
-                                       "XCI/NSP packages must be extracted with NxDump first. The game is not included.");
+                std::string src_d = tr("Choose your own Clustertruck Nintendo Switch dump: an XCI/NSP package or a folder containing exefs/ and, if available, romfs/. "
+                                       "Built-in package import uses your own prod.keys. The game is not included.");
                 if (!src.empty()) src_d += std::string(tr("\n\nChosen: ")) + src;
                 // the step that's running / its result, under the rows and in the Set up row's explanation
                 const std::string &job_line = job;

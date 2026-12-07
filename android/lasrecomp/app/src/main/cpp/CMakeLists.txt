@@ -108,6 +108,9 @@ add_library(clustertruck_import SHARED ${CMAKE_CURRENT_SOURCE_DIR}/clustertruck_
 target_include_directories(clustertruck_import PRIVATE ${NXIMPORT_ROOT})
 target_link_libraries(clustertruck_import PRIVATE nximport log)
 target_link_options(clustertruck_import PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
-add_dependencies(main clustertruck_import)
+set_target_properties(clustertruck_import PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+# Link it to main as well as loading it from Java: this makes the Android packaging step retain the JNI bridge
+# and its nximport dependency in libmain.so's DT_NEEDED set.
+target_link_libraries(main PRIVATE clustertruck_import)
 # (runtime/hle.h, ipc.h, main.c: tables in named sections found through __start_ / __stop_ symbols)
 target_link_options(main PRIVATE -Wl,-z,nostart-stop-gc)

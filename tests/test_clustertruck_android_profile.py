@@ -101,15 +101,26 @@ class ClustertruckAndroidProfileTests(unittest.TestCase):
         self.assertIn("touch_controls_draw(io.DisplaySize", launcher)
         self.assertIn("Move the on-screen buttons and stick", controls)
 
-    def test_import_flow_is_clustertruck_scoped_and_does_not_claim_package_extraction(self):
+    def test_import_flow_is_clustertruck_scoped_and_extracts_packages_in_app(self):
         activity = read("android/lasrecomp/app/src/main/java/com/lasrecomp/LASRecompActivity.java")
         launcher = read("runtime/ui/launcher.mm")
+        importer = read("android/lasrecomp/app/src/main/java/com/lasrecomp/SwitchPackageImporter.java")
+        native = read("android/lasrecomp/app/src/main/cpp/clustertruck_import_jni.c")
+        build_deps = read("android/deps/build_deps.sh")
+        readme = read("README.md")
         self.assertIn('getSharedPreferences("clustertruck"', activity)
         self.assertIn('addGameSourceButton(content, dialog, "XCI package"', activity)
         self.assertIn('addGameSourceButton(content, dialog, "NSP package"', activity)
-        self.assertIn("NxDump handles ", activity)
-        self.assertIn("XCI/NSP packages must be extracted with NxDump first.", launcher)
-        self.assertIn("does NOT boot or play Clustertruck yet.", activity)
+        self.assertIn("SwitchPackageImporter.importPackages", activity)
+        self.assertIn("prod.keys", activity)
+        self.assertIn("nximport_write_nup", native)
+        self.assertIn("nximport_verify_nup", native)
+        self.assertIn("loadKeys", importer)
+        self.assertIn("NXIMPORT_COMMIT=663e598b3c9381410eae6ba66be1afe7dbf587ce", build_deps)
+        self.assertIn("Built-in package import uses your own prod.keys", launcher)
+        self.assertNotIn("NxDump", activity)
+        self.assertNotIn("NxDump", launcher)
+        self.assertIn("No playable Clustertruck APK exists yet.", readme)
 
 
 if __name__ == "__main__":
