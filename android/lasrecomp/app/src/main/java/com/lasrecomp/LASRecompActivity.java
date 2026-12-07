@@ -460,7 +460,7 @@ public class LASRecompActivity extends SDLActivity {
             if (estimate <= 0) throw new IOException(SwitchPackageImporter.lastError());
             long required;
             try {
-                required = Math.addExact(Math.multiplyExact(estimate, 2L), 512L << 20);
+                required = Math.addExact(Math.multiplyExact(estimate, 3L), 512L << 20);
             } catch (ArithmeticException e) {
                 throw new IOException("The selected game files are too large to estimate safely.");
             }

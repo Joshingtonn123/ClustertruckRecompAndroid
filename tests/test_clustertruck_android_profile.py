@@ -113,6 +113,7 @@ class ClustertruckAndroidProfileTests(unittest.TestCase):
         self.assertIn('addGameSourceButton(content, dialog, "NSP package"', activity)
         self.assertIn("SwitchPackageImporter.importPackages", activity)
         self.assertIn("prod.keys", activity)
+        self.assertIn("Math.multiplyExact(estimate, 3L)", activity)
         self.assertIn("nximport_write_nup", native)
         self.assertIn("nximport_verify_nup", native)
         self.assertIn("loadKeys", importer)
